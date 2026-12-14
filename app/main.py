@@ -1,12 +1,12 @@
+from typing import Annotated
 from fastapi import FastAPI
-from pydantic import BaseModel
-from fastapi.testclient import TestClient
+from pydantic import AfterValidator, BaseModel
 
 app = FastAPI()
 
 @app.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"msg": "Hello World"}
 
 # 1-вая итерация (можно сделать запрос через /docs)
 # class Order(BaseModel):
@@ -28,21 +28,20 @@ async def root():
 #     finally:
 #         print('finish')
 
-
 # 2-вая итерация
+def is_positive(value: int) -> int:
+    if value < 0:
+        raise ValueError(f'{value} is not an even number')
+    return value
+
 class OrderQuote(BaseModel):
-    quantity: int
-    price_cents: int
+    quantity: Annotated[int, AfterValidator(is_positive)]
+    price_cents: Annotated[int, AfterValidator(is_positive)]
+
+# class OrderQuote(BaseModel):
+#     quantity: int
+#     price_cents: int
 
 @app.post("/order/quote/")
 async def calc_order_quote(order_quote: OrderQuote):
-    breakpoint()
-    return order_quote.quantity * order_quote.price_cents
-
-# тесты:
-client = TestClient(app)
-
-def test_read_main():
-    response = client.get("/")
-    assert response.status_code == 200
-    assert response.json() == {"msg": "Hello World"}
+    return { "total_price": order_quote.quantity * order_quote.price_cents }
