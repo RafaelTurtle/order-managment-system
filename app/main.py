@@ -1,6 +1,6 @@
 from typing import Annotated
 from fastapi import FastAPI
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, Strict
 
 app = FastAPI()
 
@@ -31,17 +31,22 @@ async def root():
 # 2-вая итерация
 def is_positive(value: int) -> int:
     if value < 0:
-        raise ValueError(f'{value} is not an even number')
+        raise ValueError(f'{value} is negative number')
+    return value
+
+def is_number(value: int) -> int:
+    if value < 1:
+        raise ValueError(f'{value} is not number')
     return value
 
 class OrderQuote(BaseModel):
-    quantity: Annotated[int, AfterValidator(is_positive)]
-    price_cents: Annotated[int, AfterValidator(is_positive)]
+    quantity: Annotated[int, Strict, AfterValidator(is_number)]
+    price_cents: Annotated[int, Strict,  AfterValidator(is_positive)]
 
 # class OrderQuote(BaseModel):
 #     quantity: int
 #     price_cents: int
 
-@app.post("/order/quote/")
+@app.post("/orders/quote")
 async def calc_order_quote(order_quote: OrderQuote):
-    return { "total_price": order_quote.quantity * order_quote.price_cents }
+    return { "total_cents": order_quote.quantity * order_quote.price_cents }
