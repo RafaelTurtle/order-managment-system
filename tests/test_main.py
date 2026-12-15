@@ -11,9 +11,9 @@ def test_read_main():
     assert response.status_code == 200
     assert response.json() == {"msg": "Hello World"}
 
-# test '/orders/quote' route
+# test '/order-items/calculate-total' route
 def test_quote_returns_total_without_redirect():
-    response = client.post("/orders/quote",
+    response = client.post("/order-items/calculate-total",
         json={
             "quantity": 3,
             "price_cents": 100 
@@ -24,7 +24,7 @@ def test_quote_returns_total_without_redirect():
     assert response.json() == { "total_cents": 300 }
 
 def test_calc_order_quote_unsupported_params():
-    response = client.post("/orders/quote",
+    response = client.post("/order-items/calculate-total",
         json={
             "unsupported": "params",
             "quantity": 3,
@@ -35,7 +35,7 @@ def test_calc_order_quote_unsupported_params():
     assert response.json() == { "total_cents": 300 }
 
 def test_calc_order_quote_when_quantity_0():
-    response = client.post("/orders/quote",
+    response = client.post("/order-items/calculate-total",
         json={
             "quantity": 0,
             "price_cents": 100
@@ -57,11 +57,11 @@ def test_calc_order_quote_when_quantity_0():
     ],
 )
 def test_order_quote_rejects_numeric_strings(payload):
-    response = client.post("/orders/quote", json=payload)
+    response = client.post("/order-items/calculate-total", json=payload)
     assert response.status_code == 422
 
 def test_calc_order_quote_when_price_cents_is_0():
-    response = client.post("/orders/quote",
+    response = client.post("/order-items/calculate-total",
         json={
             "quantity": 12,
             "price_cents": 0
@@ -71,7 +71,7 @@ def test_calc_order_quote_when_price_cents_is_0():
     assert response.json() == { "total_cents": 0 }
 
 def test_calc_order_quote_when_price_cents_is_string():
-    response = client.post("/orders/quote",
+    response = client.post("/order-items/calculate-total",
         json={
             "quantity": 3,
             "price_cents": "string"
@@ -80,13 +80,13 @@ def test_calc_order_quote_when_price_cents_is_string():
     assert response.status_code == 422
 
 def test_calc_order_quote_when_skip_requirement_field():
-    response = client.post("/orders/quote",
+    response = client.post("/order-items/calculate-total",
         json={"quantity": 3},
     )
     assert response.status_code == 422
 
 def test_calc_order_quote_when_price_cents_is_minus():
-    response = client.post("/orders/quote",
+    response = client.post("/order-items/calculate-total",
         json={
             "quantity": 3,
             "price_cents": -100
@@ -94,7 +94,7 @@ def test_calc_order_quote_when_price_cents_is_minus():
     )
     assert response.status_code == 422
 
-# test '/orders/quote/batch' route
+# test '/carts/calculate-total' route
 @pytest.mark.parametrize(
     "items,total_cents",
     [
@@ -108,7 +108,7 @@ def test_calc_order_quote_when_price_cents_is_minus():
     ]
 )
 def test_quote_batch_returns_total_without_redirect(items, total_cents):
-    response = client.post("/orders/quote/batch",
+    response = client.post("/carts/calculate-total",
         json={"items": items},
         follow_redirects=False
     )
@@ -126,11 +126,11 @@ def test_quote_batch_returns_total_without_redirect(items, total_cents):
     ]
 )
 def test_quote_batch_reject(payload):
-    response = client.post("/orders/quote/batch",json=payload, follow_redirects=False)
+    response = client.post("/carts/calculate-total",json=payload, follow_redirects=False)
     assert response.status_code == 422
 
 def test_quote_batch_reject_second_order_quote_have_string_field():
-    response = client.post("/orders/quote/batch",
+    response = client.post("/carts/calculate-total",
         json={"items": [
             {"quantity": 2, "price_cents": 350},
             {"quantity": "3", "price_cents": 120}
