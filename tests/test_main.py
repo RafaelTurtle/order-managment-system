@@ -45,22 +45,39 @@ def test_calc_order_quote_when_quantity_0():
     )
     assert response.status_code == 422
 
-@pytest.mark.parametrize(
-    "payload",
+@pytest.mark.parametrize("payload,expected_loc,expected_error_type",
     [
         pytest.param(
             {"quantity": 3, "price_cents": "100"},
-            id="string_price_cents",
+            ['body', 'price_cents'],
+            'int_type',
+            id="price_cents_is_numeric_string"
         ),
         pytest.param(
             {"quantity": "3", "price_cents": 100},
-            id="string_quantity",
+            ['body', 'quantity'],
+            'int_type',
+            id="quantity_is_numeric_string"
         ),
-    ],
-)
-def test_order_quote_rejects_numeric_strings(payload):
+        pytest.param(
+            {"quantity": 3, "price_cents": 10**9},
+            ['body', 'price_cents'],
+            'less_than',
+            id="price_cents_above_maximum"
+        ),
+        pytest.param(
+            {"quantity": 10**4, "price_cents": 100},
+            ['body', 'quantity'],
+            'less_than',
+            id="quantity_above_maximum"
+        )
+    ])
+def test_calculate_order_item_total_rejects_invalid_fields(payload, expected_loc, expected_error_type):
     response = client.post("/order-items/calculate-total", json=payload)
+
     assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == expected_loc
+    assert response.json()["detail"][0]["type"] == expected_error_type
 
 def test_calc_order_quote_when_price_cents_is_0():
     response = client.post("/order-items/calculate-total",
@@ -103,14 +120,17 @@ def test_calc_order_quote_when_price_cents_is_minus():
     [
         pytest.param([{"quantity": 3, "price_cents": 0}], 0, id="order_quote_nothing_costs"),
         pytest.param([{"quantity": 3, "price_cents": 100}], 300, id="1_order_quote"),
-        pytest.param([{"quantity": 1, "price_cents": 100}] * 50, 5_000, id="50_order_quotes"),
+        pytest.param([
+            {"quantity": 10**4 - 1, "price_cents": 10**9 - 1}] * 50,
+            499_949_999_500_050,
+            id="50_order_quotes"),
         pytest.param([
             {"quantity": 2, "price_cents": 350},
             {"quantity": 3, "price_cents": 120}
         ], 1060, id="correctly_sum_2_items"),
     ]
 )
-def test_quote_batch_returns_total_without_redirect(items, total_cents):
+def test_calculate_cart_returns_total_without_redirect(items, total_cents):
     response = client.post("/carts/calculate-total",
         json={"items": items},
         follow_redirects=False
@@ -129,21 +149,56 @@ def test_quote_batch_returns_total_without_redirect(items, total_cents):
         pytest.param({"items": [{"quantity": 1, "price_cents": 100}] * 51}, id="items_more_than_50"),
     ]
 )
-def test_quote_batch_reject(payload):
+def test_calculate_cart_rejects(payload):
     response = client.post("/carts/calculate-total",json=payload, follow_redirects=False)
     assert response.status_code == 422
 
 
-def test_quote_batch_reject_second_order_quote_have_string_field():
-    response = client.post("/carts/calculate-total",
-        json={"items": [
-            {"quantity": 2, "price_cents": 350},
-            {"quantity": "3", "price_cents": 120}
-        ]},
-        follow_redirects=False
-    )
+@pytest.mark.parametrize("payload,expected_loc,expected_error_type",
+    [
+        pytest.param(
+            {"items": [
+                {"quantity": 2, "price_cents": 350},
+                {"quantity": "3", "price_cents": 120}
+            ]},
+            ["body", "items", 1, "quantity"],
+            'int_type',
+            id="quantity_is_numeric_string"
+        ),
+        pytest.param(
+            {"items": [
+                {"quantity": 2, "price_cents": 350},
+                {"quantity": 3, "price_cents": 10**9}
+            ]},
+            ["body", "items", 1, "price_cents"],
+            'less_than',
+            id="price_cents_above_maximum"
+        ),
+        pytest.param(
+            {"items": [
+                {"quantity": 2, "price_cents": "350"},
+                {"quantity": 3, "price_cents": 120}
+            ]},
+            ["body", "items", 0, "price_cents"],
+            'int_type',
+            id="price_cents_is_numeric_string"
+        ),
+        pytest.param(
+            {"items": [
+                {"quantity": 10**4, "price_cents": 350},
+                {"quantity": 3, "price_cents": 120}
+            ]},
+            ["body", "items", 0, "quantity"],
+            'less_than',
+            id="quantity_above_maximum"
+        )
+    ])
+def test_calculate_cart_total_rejects_invalid_fields(payload, expected_loc, expected_error_type):
+    response = client.post("/carts/calculate-total", json=payload, follow_redirects=False)
+
     assert response.status_code == 422
-    assert response.json()["detail"][0]["loc"] == ["body", "items", 1, "quantity"]
+    assert response.json()["detail"][0]["loc"] == expected_loc
+    assert response.json()["detail"][0]["type"] == expected_error_type
 
 
 @pytest.mark.parametrize("payload",
@@ -167,7 +222,7 @@ def test_create_order(payload, monkeypatch):
 
     assert response.status_code == 201
     assert response.headers["location"] == f"/orders/{order_id}"
-    assert len(database['order']) == 1
+    assert len(database["order"]) == 1
     assert response_json == {
         "id": order_id,
         "status": "created",
@@ -199,15 +254,45 @@ def test_create_order_generate_uniq_uuids(payload, monkeypatch):
     response_json_02 = response_02.json()
     order_id_02 = response_json_02["id"]
 
+    assert len(database["order"]) == 2
     assert order_id_01 != order_id_02
 
 
-@pytest.mark.parametrize("payload", [{"items": [{"quantity": "2", "price_cents": 350}]}])
-def test_create_order_rejected_invalid_body(payload):
+@pytest.mark.parametrize("payload,expected_loc,expected_error_type",
+    [
+        pytest.param(
+            {"items": [{"quantity": "2", "price_cents": 350}]},
+            ["body", "items", 0, "quantity"],
+            'int_type',
+            id="quantity_is_numeric_string"
+        ),
+        pytest.param(
+            {"items": [{"quantity": 2, "price_cents": "350"}]},
+            ["body", "items", 0, "price_cents"],
+            'int_type',
+            id="price_cents_is_numeric_string"
+        ),
+        pytest.param(
+            {"items": [{"quantity": 10**4, "price_cents": 350}]},
+            ["body", "items", 0, "quantity"],
+            'less_than',
+            id="quantity_above_maximum"
+        ),
+        pytest.param(
+            {"items": [{"quantity": 2, "price_cents": 10**9}]},
+            ["body", "items", 0, "price_cents"],
+            'less_than',
+            id="price_cents_above_maximum"
+        )
+    ])
+def test_create_order_rejects_invalid_fields(monkeypatch, payload, expected_loc, expected_error_type):
+    monkeypatch.setitem(database, "order", {})
     response = client.post("/orders", json=payload, follow_redirects=False)
 
     assert response.status_code == 422
-    assert response.json()["detail"][0]["loc"] == ['body', 'items', 0, 'quantity']
+    assert len(database["order"]) == 0
+    assert response.json()["detail"][0]["loc"] == expected_loc
+    assert response.json()["detail"][0]["type"] == expected_error_type
 
 
 @pytest.mark.parametrize("payload",
@@ -251,4 +336,4 @@ def test_read_order_rejected_invalid_id():
     response = client.get("/orders/invalid_id", follow_redirects=False)
 
     assert response.status_code == 422
-    assert response.json()["detail"][0]["loc"] == ['path', 'id']
+    assert response.json()["detail"][0]["loc"] == ["path", "id"]

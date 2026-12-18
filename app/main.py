@@ -11,27 +11,33 @@ database = {
 
 # validation class
 class OrderItem(BaseModel):
-    quantity: Annotated[int, Strict, Field(gt=0)]
-    price_cents: Annotated[int, Strict,  Field(ge=0)]
+    # При 50 позициях максимальная сумма - 50 * 9_999 * 999_999_999 центов
+    # Она укладывается в безопасный для JavaScript диапазон до 2**53 - 1
+    quantity: Annotated[int, Strict, Field(gt=0, lt=10**4)]
+    price_cents: Annotated[int, Strict,  Field(ge=0, lt=10**9)]
 
 class OrderItems(BaseModel):
     items: Annotated[list[OrderItem], Strict, Field(min_length=1, max_length=50)]
 
+
 # helper methods
-def prepare_items(order_items: OrderItems) -> list[dict | None]:
+def prepare_items(order_items: OrderItems) -> list[dict[str, int] | None]:
     items = []
     for item in order_items.items:
         items.append({"quantity": item.quantity, "price_cents": item.price_cents})
 
     return items
 
+
 def calc_order_total(order_items: OrderItems) -> int:
     return sum(item.quantity * item.price_cents for item in order_items.items)
+
 
 # routes and handlers
 @app.get("/")
 async def root():
     return {"msg": "Hello World"}
+
 
 @app.get("/orders/{id}")
 async def get_order(id: UUID):
@@ -40,6 +46,7 @@ async def get_order(id: UUID):
         raise HTTPException(status_code=404, detail="Order not found")
 
     return database['order'][id]
+
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED)
 async def create_order(response: Response, order_items: OrderItems):
@@ -54,9 +61,11 @@ async def create_order(response: Response, order_items: OrderItems):
     }
     return database["order"][order_id]
 
+
 @app.post("/order-items/calculate-total")
 async def calculate_order_item_total(order_item: OrderItem):
     return { "total_cents": order_item.quantity * order_item.price_cents }
+
 
 @app.post("/carts/calculate-total")
 async def calculate_cart_total(order_items: OrderItems):
