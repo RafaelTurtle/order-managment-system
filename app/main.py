@@ -1,9 +1,23 @@
-from uuid import UUID, uuid4
+from uuid import UUID, uuid7
+from sqlalchemy import create_engine
 from typing import Annotated
 from fastapi import FastAPI, status, Response, HTTPException
 from pydantic import BaseModel, Strict, Field
+from sqlalchemy import text
 
 app = FastAPI()
+
+# postgresql+psycopg://user:password@host:port/dbname[?key=value&key=value...]
+# sync_engine = create_engine(
+#     f"postgresql+psycopg://{environ["POSTGRES_USER"]}:{environ["POSTGRES_PASSWORD"]}@localhost/{environ["POSTGRES_DB"]}"    
+# )
+
+# postgresql+psycopg://user:password@host:port/dbname[?key=value&key=value...]
+sync_engine = create_engine(
+    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system"    
+)
+
+breakpoint()
 
 database = {
     "order": {}
@@ -50,7 +64,7 @@ async def get_order(id: UUID):
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED)
 async def create_order(response: Response, order_items: OrderItems):
-    order_id = str(uuid4())
+    order_id = str(uuid7())
     response.headers["Location"] = f"/orders/{order_id}"
 
     database["order"][order_id] = {

@@ -1,4 +1,4 @@
-from uuid import UUID, uuid4
+from uuid import UUID, uuid7
 from fastapi.testclient import TestClient
 from app.main import database
 import pytest
@@ -326,7 +326,7 @@ def test_read_order(payload, monkeypatch):
 
 
 def test_read_order_rejected_not_found_order():
-    response = client.get(f"/orders/{uuid4()}", follow_redirects=False)
+    response = client.get(f"/orders/{uuid7()}", follow_redirects=False)
 
     assert response.status_code == 404
     assert response.json() == { "detail": "Order not found" }
