@@ -1,12 +1,18 @@
-from uuid import UUID, uuid7
-from sqlalchemy import create_engine
+import uuid
 from typing import Annotated
-from fastapi import FastAPI, status, Response, HTTPException
+from fastapi import FastAPI, HTTPException, status, Response
 from pydantic import BaseModel, Strict, Field
-from sqlalchemy import text
+
+# для sqlalchemy
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+# импорт models
+from .models import Base, Order
 
 app = FastAPI()
 
+# TODO: нужно будет использовать .env для составления этой ссылки по хорошему
 # postgresql+psycopg://user:password@host:port/dbname[?key=value&key=value...]
 # sync_engine = create_engine(
 #     f"postgresql+psycopg://{environ["POSTGRES_USER"]}:{environ["POSTGRES_PASSWORD"]}@localhost/{environ["POSTGRES_DB"]}"    
@@ -14,14 +20,11 @@ app = FastAPI()
 
 # postgresql+psycopg://user:password@host:port/dbname[?key=value&key=value...]
 sync_engine = create_engine(
-    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system"    
+    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system"
 )
 
-breakpoint()
-
-database = {
-    "order": {}
-}
+# TODO: пока что создание моделей таким образом (дальше на Alembic перейду)
+Base.metadata.create_all(sync_engine)
 
 # validation class
 class OrderItem(BaseModel):
@@ -46,6 +49,14 @@ def prepare_items(order_items: OrderItems) -> list[dict[str, int] | None]:
 def calc_order_total(order_items: OrderItems) -> int:
     return sum(item.quantity * item.price_cents for item in order_items.items)
 
+def order_serializer(order: Order) -> dict:
+    return {
+        "id": str(order.id),
+        "status": order.status,
+        "items": order.items,
+        "total_cents": order.total_cents
+    }
+
 
 # routes and handlers
 @app.get("/")
@@ -54,26 +65,36 @@ async def root():
 
 
 @app.get("/orders/{id}")
-async def get_order(id: UUID):
-    id = str(id)
-    if id not in database["order"].keys():
-        raise HTTPException(status_code=404, detail="Order not found")
+async def get_order(id: uuid.UUID):
+    build_json = None
+    with Session(sync_engine) as session:
+        order = session.get(Order, id)
 
-    return database['order'][id]
+        if order is None:
+            raise HTTPException(status_code=404, detail="Order not found")
+
+        build_json = order_serializer(order)
+
+    return build_json
 
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED)
 async def create_order(response: Response, order_items: OrderItems):
-    order_id = str(uuid7())
-    response.headers["Location"] = f"/orders/{order_id}"
+    build_json = None
+    with Session(sync_engine) as session:
+        order = Order(
+            total_cents=calc_order_total(order_items),
+            items=prepare_items(order_items),
+        )
 
-    database["order"][order_id] = {
-        "id": order_id,
-        "status": "created",
-        "items": prepare_items(order_items),
-        "total_cents": calc_order_total(order_items)
-    }
-    return database["order"][order_id]
+        session.add(order)
+        session.flush()
+
+        build_json = order_serializer(order)
+        session.commit()
+
+    response.headers["Location"] = f"/orders/{build_json["id"]}"
+    return build_json
 
 
 @app.post("/order-items/calculate-total")

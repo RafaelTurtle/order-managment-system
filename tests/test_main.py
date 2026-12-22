@@ -1,11 +1,25 @@
 from uuid import UUID, uuid7
 from fastapi.testclient import TestClient
-from app.main import database
+from app.main import sync_engine
 import pytest
 
 from app.main import app
 
+# для sqlalchemy
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+# импорт models
+from app.models import Base, Order
+
 client = TestClient(app)
+
+test_engine = create_engine(
+    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system-test"    
+)
+
+# Создание тестовой бд
+Base.metadata.create_all(test_engine)
 
 # test "/" route
 def test_read_main():
@@ -244,18 +258,19 @@ def test_create_order(payload, monkeypatch):
     ]
 )
 def test_create_order_generate_uniq_uuids(payload, monkeypatch):
-    monkeypatch.setitem(database, "order", {})
+    monkeypatch.setattr(sync_engine, test_engine)
 
     response_01 = client.post("/orders", json=payload, follow_redirects=False)
-    response_json_01 = response_01.json()
-    order_id_01 = response_json_01["id"]
+    breakpoint()
+    # response_json_01 = response_01.json()
+    # order_id_01 = response_json_01["id"]
 
-    response_02 = client.post("/orders", json=payload, follow_redirects=False)
-    response_json_02 = response_02.json()
-    order_id_02 = response_json_02["id"]
+    # response_02 = client.post("/orders", json=payload, follow_redirects=False)
+    # response_json_02 = response_02.json()
+    # order_id_02 = response_json_02["id"]
 
-    assert len(database["order"]) == 2
-    assert order_id_01 != order_id_02
+    # assert len(database["order"]) == 2
+    # assert order_id_01 != order_id_02
 
 
 @pytest.mark.parametrize("payload,expected_loc,expected_error_type",
