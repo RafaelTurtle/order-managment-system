@@ -5,19 +5,43 @@ import pytest
 
 
 # для sqlalchemy
-from app.main import sync_engine
+from sqlalchemy import create_engine
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 # импорт models
-from app.models import Order
+from app.models import Base, Order
 
 client = TestClient(app)
+
+# для начала работы нужно создать такую бд в docker compose exec db
+test_engine = create_engine(
+    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system-test"
+)
+
+# TODO: пока что создание моделей таким образом (дальше на Alembic перейду)
+Base.metadata.create_all(test_engine)
+
+# fixture:
+@pytest.fixture
+def replace_database(monkeypatch):
+    monkeypatch.setattr("app.main.sync_engine", test_engine)
+
+@pytest.fixture
+def safe_create_order(replace_database):
+    replace_database
+    yield
+    with Session(test_engine) as session:
+        session.query(Order).delete()
+        session.commit()
+
 
 # test "/" route
 def test_read_main():
     response = client.get("/")
     assert response.status_code == 200
     assert response.json() == {"msg": "Hello World"}
+
 
 # test "/order-items/calculate-total" route
 def test_quote_returns_total_without_redirect():
@@ -42,6 +66,7 @@ def test_calc_order_quote_unsupported_params():
     assert response.status_code == 200
     assert response.json() == { "total_cents": 300 }
 
+
 def test_calc_order_quote_when_quantity_0():
     response = client.post("/order-items/calculate-total",
         json={
@@ -50,6 +75,7 @@ def test_calc_order_quote_when_quantity_0():
         },
     )
     assert response.status_code == 422
+
 
 @pytest.mark.parametrize("payload,expected_loc,expected_error_type",
     [
@@ -85,6 +111,7 @@ def test_calculate_order_item_total_rejects_invalid_fields(payload, expected_loc
     assert response.json()["detail"][0]["loc"] == expected_loc
     assert response.json()["detail"][0]["type"] == expected_error_type
 
+
 def test_calc_order_quote_when_price_cents_is_0():
     response = client.post("/order-items/calculate-total",
         json={
@@ -95,6 +122,7 @@ def test_calc_order_quote_when_price_cents_is_0():
     assert response.status_code == 200
     assert response.json() == { "total_cents": 0 }
 
+
 def test_calc_order_quote_when_price_cents_is_string():
     response = client.post("/order-items/calculate-total",
         json={
@@ -104,11 +132,13 @@ def test_calc_order_quote_when_price_cents_is_string():
     )
     assert response.status_code == 422
 
+
 def test_calc_order_quote_when_skip_requirement_field():
     response = client.post("/order-items/calculate-total",
         json={"quantity": 3},
     )
     assert response.status_code == 422
+
 
 def test_calc_order_quote_when_price_cents_is_minus():
     response = client.post("/order-items/calculate-total",
@@ -217,7 +247,7 @@ def test_calculate_cart_total_rejects_invalid_fields(payload, expected_loc, expe
         }, id="payload_is_dict"),
     ]
 )
-def test_create_order(payload):
+def test_create_order(payload, safe_create_order):
     response = client.post("/orders", json=payload, follow_redirects=False)
     response_json = response.json()
     order_id = response_json["id"]
@@ -234,10 +264,6 @@ def test_create_order(payload):
         "total_cents": 1060
     }
 
-    with Session(sync_engine) as session:
-        order = session.get(Order, order_id)
-        session.delete(order)
-        session.commit()
 
 @pytest.mark.parametrize("payload",
     [
@@ -249,7 +275,7 @@ def test_create_order(payload):
         }, id="payload_is_dict"),
     ]
 )
-def test_create_order_generate_uniq_uuids(payload):
+def test_create_order_generate_uniq_uuids(payload, safe_create_order):
     response_01 = client.post("/orders", json=payload, follow_redirects=False)
     response_json_01 = response_01.json()
     order_id_01 = response_json_01["id"]
@@ -259,14 +285,6 @@ def test_create_order_generate_uniq_uuids(payload):
     order_id_02 = response_json_02["id"]
 
     assert order_id_01 != order_id_02
-
-    with Session(sync_engine) as session:
-        order_1 = session.get(Order, order_id_01)
-        order_2 = session.get(Order, order_id_02)
-        session.delete(order_1)
-        session.delete(order_2)
-        session.commit()
-
 
 
 @pytest.mark.parametrize("payload,expected_loc,expected_error_type",
@@ -314,7 +332,7 @@ def test_create_order_rejects_invalid_fields(payload, expected_loc, expected_err
         }, id="payload_is_dict"),
     ]
 )
-def test_read_order(payload):
+def test_read_order(payload, safe_create_order):
     post_response = client.post("/orders", json=payload, follow_redirects=False)
     order_id = post_response.json()["id"]
 
@@ -331,10 +349,6 @@ def test_read_order(payload):
         "total_cents": 1060
     }
 
-    with Session(sync_engine) as session:
-        order = session.get(Order, order_id)
-        session.delete(order)
-        session.commit()
 
 
 def test_read_order_rejected_not_found_order():
