@@ -1,25 +1,17 @@
-from uuid import UUID, uuid7
+from app.main import app
+from uuid import uuid7
 from fastapi.testclient import TestClient
-from app.main import sync_engine
 import pytest
 
-from app.main import app
 
 # для sqlalchemy
-from sqlalchemy import create_engine
+from app.main import sync_engine
 from sqlalchemy.orm import Session
 
 # импорт models
-from app.models import Base, Order
+from app.models import Order
 
 client = TestClient(app)
-
-test_engine = create_engine(
-    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system-test"    
-)
-
-# Создание тестовой бд
-Base.metadata.create_all(test_engine)
 
 # test "/" route
 def test_read_main():
@@ -225,18 +217,13 @@ def test_calculate_cart_total_rejects_invalid_fields(payload, expected_loc, expe
         }, id="payload_is_dict"),
     ]
 )
-def test_create_order(payload, monkeypatch):
-    # использовал monkeypatch, чтоб тест не зависел от вызова других функций 
-    # (до этого при вызове test_read_order и после test_create_order падала ошибка)
-    monkeypatch.setitem(database, "order", {})
-
+def test_create_order(payload):
     response = client.post("/orders", json=payload, follow_redirects=False)
     response_json = response.json()
     order_id = response_json["id"]
 
     assert response.status_code == 201
     assert response.headers["location"] == f"/orders/{order_id}"
-    assert len(database["order"]) == 1
     assert response_json == {
         "id": order_id,
         "status": "created",
@@ -246,6 +233,11 @@ def test_create_order(payload, monkeypatch):
         ],
         "total_cents": 1060
     }
+
+    with Session(sync_engine) as session:
+        order = session.get(Order, order_id)
+        session.delete(order)
+        session.commit()
 
 @pytest.mark.parametrize("payload",
     [
@@ -257,20 +249,24 @@ def test_create_order(payload, monkeypatch):
         }, id="payload_is_dict"),
     ]
 )
-def test_create_order_generate_uniq_uuids(payload, monkeypatch):
-    monkeypatch.setattr(sync_engine, test_engine)
-
+def test_create_order_generate_uniq_uuids(payload):
     response_01 = client.post("/orders", json=payload, follow_redirects=False)
-    breakpoint()
-    # response_json_01 = response_01.json()
-    # order_id_01 = response_json_01["id"]
+    response_json_01 = response_01.json()
+    order_id_01 = response_json_01["id"]
 
-    # response_02 = client.post("/orders", json=payload, follow_redirects=False)
-    # response_json_02 = response_02.json()
-    # order_id_02 = response_json_02["id"]
+    response_02 = client.post("/orders", json=payload, follow_redirects=False)
+    response_json_02 = response_02.json()
+    order_id_02 = response_json_02["id"]
 
-    # assert len(database["order"]) == 2
-    # assert order_id_01 != order_id_02
+    assert order_id_01 != order_id_02
+
+    with Session(sync_engine) as session:
+        order_1 = session.get(Order, order_id_01)
+        order_2 = session.get(Order, order_id_02)
+        session.delete(order_1)
+        session.delete(order_2)
+        session.commit()
+
 
 
 @pytest.mark.parametrize("payload,expected_loc,expected_error_type",
@@ -300,12 +296,10 @@ def test_create_order_generate_uniq_uuids(payload, monkeypatch):
             id="price_cents_above_maximum"
         )
     ])
-def test_create_order_rejects_invalid_fields(monkeypatch, payload, expected_loc, expected_error_type):
-    monkeypatch.setitem(database, "order", {})
+def test_create_order_rejects_invalid_fields(payload, expected_loc, expected_error_type):
     response = client.post("/orders", json=payload, follow_redirects=False)
 
     assert response.status_code == 422
-    assert len(database["order"]) == 0
     assert response.json()["detail"][0]["loc"] == expected_loc
     assert response.json()["detail"][0]["type"] == expected_error_type
 
@@ -320,9 +314,7 @@ def test_create_order_rejects_invalid_fields(monkeypatch, payload, expected_loc,
         }, id="payload_is_dict"),
     ]
 )
-def test_read_order(payload, monkeypatch):
-    monkeypatch.setitem(database, "order", {})
-
+def test_read_order(payload):
     post_response = client.post("/orders", json=payload, follow_redirects=False)
     order_id = post_response.json()["id"]
 
@@ -338,6 +330,11 @@ def test_read_order(payload, monkeypatch):
         ],
         "total_cents": 1060
     }
+
+    with Session(sync_engine) as session:
+        order = session.get(Order, order_id)
+        session.delete(order)
+        session.commit()
 
 
 def test_read_order_rejected_not_found_order():
