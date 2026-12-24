@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 # импорт models
-from .models import Base, Order
+from app.models import Order
 
 app = FastAPI()
 
@@ -22,9 +22,6 @@ app = FastAPI()
 sync_engine = create_engine(
     f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system"
 )
-
-# TODO: пока что создание моделей таким образом (дальше на Alembic перейду)
-Base.metadata.create_all(sync_engine)
 
 # validation class
 class OrderItem(BaseModel):

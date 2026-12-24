@@ -3,33 +3,31 @@ from uuid import uuid7
 from fastapi.testclient import TestClient
 import pytest
 
-
 # для sqlalchemy
-from sqlalchemy import create_engine
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 # импорт models
-from app.models import Base, Order
+from app.models import Order, Base
+
 
 client = TestClient(app)
 
 # для начала работы нужно создать такую бд в docker compose exec db
-test_engine = create_engine(
-    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system-test"
-)
-
-# TODO: пока что создание моделей таким образом (дальше на Alembic перейду)
-Base.metadata.create_all(test_engine)
+test_engine = create_engine(f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system-test")
 
 # fixture:
-@pytest.fixture
-def replace_database(monkeypatch):
-    monkeypatch.setattr("app.main.sync_engine", test_engine)
+@pytest.fixture(scope="session")
+def init_test_database():
+    from _pytest.monkeypatch import MonkeyPatch
+
+    Base.metadata.create_all(test_engine)
+    mpatch = MonkeyPatch()
+    yield mpatch.setattr("app.main.sync_engine", test_engine)
+    mpatch.undo()
 
 @pytest.fixture
-def safe_create_order(replace_database):
-    replace_database
+def safe_create_order():
     yield
     with Session(test_engine) as session:
         session.query(Order).delete()
@@ -247,7 +245,7 @@ def test_calculate_cart_total_rejects_invalid_fields(payload, expected_loc, expe
         }, id="payload_is_dict"),
     ]
 )
-def test_create_order(payload, safe_create_order):
+def test_create_order(payload, init_test_database, safe_create_order):
     response = client.post("/orders", json=payload, follow_redirects=False)
     response_json = response.json()
     order_id = response_json["id"]
@@ -264,6 +262,9 @@ def test_create_order(payload, safe_create_order):
         "total_cents": 1060
     }
 
+    with Session(test_engine) as session:
+        assert len(session.scalars(select(Order)).all()) == 1
+
 
 @pytest.mark.parametrize("payload",
     [
@@ -275,7 +276,7 @@ def test_create_order(payload, safe_create_order):
         }, id="payload_is_dict"),
     ]
 )
-def test_create_order_generate_uniq_uuids(payload, safe_create_order):
+def test_create_order_generate_uniq_uuids(payload, init_test_database, safe_create_order):
     response_01 = client.post("/orders", json=payload, follow_redirects=False)
     response_json_01 = response_01.json()
     order_id_01 = response_json_01["id"]
@@ -285,6 +286,9 @@ def test_create_order_generate_uniq_uuids(payload, safe_create_order):
     order_id_02 = response_json_02["id"]
 
     assert order_id_01 != order_id_02
+
+    with Session(test_engine) as session:
+        assert len(session.scalars(select(Order)).all()) == 2
 
 
 @pytest.mark.parametrize("payload,expected_loc,expected_error_type",
@@ -314,12 +318,15 @@ def test_create_order_generate_uniq_uuids(payload, safe_create_order):
             id="price_cents_above_maximum"
         )
     ])
-def test_create_order_rejects_invalid_fields(payload, expected_loc, expected_error_type):
+def test_create_order_rejects_invalid_fields(init_test_database, payload, expected_loc, expected_error_type):
     response = client.post("/orders", json=payload, follow_redirects=False)
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == expected_loc
     assert response.json()["detail"][0]["type"] == expected_error_type
+
+    with Session(test_engine) as session:
+        assert len(session.scalars(select(Order)).all()) == 0
 
 
 @pytest.mark.parametrize("payload",
@@ -332,7 +339,7 @@ def test_create_order_rejects_invalid_fields(payload, expected_loc, expected_err
         }, id="payload_is_dict"),
     ]
 )
-def test_read_order(payload, safe_create_order):
+def test_read_order(payload, init_test_database, safe_create_order):
     post_response = client.post("/orders", json=payload, follow_redirects=False)
     order_id = post_response.json()["id"]
 
@@ -349,16 +356,18 @@ def test_read_order(payload, safe_create_order):
         "total_cents": 1060
     }
 
+    with Session(test_engine) as session:
+        assert len(session.scalars(select(Order)).all()) == 1
 
 
-def test_read_order_rejected_not_found_order():
+def test_read_order_rejected_not_found_order(init_test_database):
     response = client.get(f"/orders/{uuid7()}", follow_redirects=False)
 
     assert response.status_code == 404
     assert response.json() == { "detail": "Order not found" }
 
 
-def test_read_order_rejected_invalid_id():
+def test_read_order_rejected_invalid_id(init_test_database):
     response = client.get("/orders/invalid_id", follow_redirects=False)
 
     assert response.status_code == 422
