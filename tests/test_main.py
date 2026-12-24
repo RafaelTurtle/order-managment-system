@@ -20,6 +20,7 @@ test_engine = create_engine(f"postgresql+psycopg://postgres:postgres@localhost/o
 @pytest.fixture(scope="session")
 def init_test_database():
     from _pytest.monkeypatch import MonkeyPatch
+    # from pytest import MonkeyPatch | в чем разница между верхним импортом?
 
     Base.metadata.create_all(test_engine)
     mpatch = MonkeyPatch()

@@ -57,12 +57,12 @@ def order_serializer(order: Order) -> dict:
 
 # routes and handlers
 @app.get("/")
-async def root():
+def root():
     return {"msg": "Hello World"}
 
 
 @app.get("/orders/{id}")
-async def get_order(id: uuid.UUID):
+def get_order(id: uuid.UUID):
     build_json = None
     with Session(sync_engine) as session:
         order = session.get(Order, id)
@@ -76,7 +76,7 @@ async def get_order(id: uuid.UUID):
 
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED)
-async def create_order(response: Response, order_items: OrderItems):
+def create_order(response: Response, order_items: OrderItems):
     build_json = None
     with Session(sync_engine) as session:
         order = Order(
@@ -95,10 +95,10 @@ async def create_order(response: Response, order_items: OrderItems):
 
 
 @app.post("/order-items/calculate-total")
-async def calculate_order_item_total(order_item: OrderItem):
+def calculate_order_item_total(order_item: OrderItem):
     return { "total_cents": order_item.quantity * order_item.price_cents }
 
 
 @app.post("/carts/calculate-total")
-async def calculate_cart_total(order_items: OrderItems):
+def calculate_cart_total(order_items: OrderItems):
     return { "total_cents": calc_order_total(order_items) }
