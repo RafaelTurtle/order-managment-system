@@ -1,6 +1,6 @@
 import uuid
-from typing import Annotated
-from fastapi import FastAPI, HTTPException, status, Response
+from typing import Annotated, Generator
+from fastapi import FastAPI, HTTPException, status, Response, Depends
 from pydantic import BaseModel, Strict, Field
 
 # для sqlalchemy
@@ -20,8 +20,16 @@ app = FastAPI()
 
 # postgresql+psycopg://user:password@host:port/dbname[?key=value&key=value...]
 sync_engine = create_engine(
-    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system"
+    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system",
+    echo=True
 )
+
+def get_db() -> Generator[Session]:
+    with Session(sync_engine) as session:
+        yield session
+
+
+SessionDep = Annotated[Session, Depends(get_db)]
 
 # validation class
 class OrderItem(BaseModel):
@@ -62,33 +70,25 @@ def root():
 
 
 @app.get("/orders/{id}")
-def get_order(id: uuid.UUID):
-    build_json = None
-    with Session(sync_engine) as session:
-        order = session.get(Order, id)
+def get_order(session: SessionDep, id: uuid.UUID):
+    order = session.get(Order, id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
 
-        if order is None:
-            raise HTTPException(status_code=404, detail="Order not found")
-
-        build_json = order_serializer(order)
-
-    return build_json
+    return order_serializer(order)
 
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED)
-def create_order(response: Response, order_items: OrderItems):
-    build_json = None
-    with Session(sync_engine) as session:
-        order = Order(
-            total_cents=calc_order_total(order_items),
-            items=prepare_items(order_items),
-        )
+def create_order(session: SessionDep, response: Response, order_items: OrderItems):
+    order = Order(
+        total_cents=calc_order_total(order_items),
+        items=prepare_items(order_items),
+    )
 
-        session.add(order)
-        session.flush()
-
-        build_json = order_serializer(order)
-        session.commit()
+    session.add(order)
+    session.flush()
+    build_json = order_serializer(order)
+    session.commit()
 
     response.headers["Location"] = f"/orders/{build_json["id"]}"
     return build_json

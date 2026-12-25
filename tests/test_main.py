@@ -14,7 +14,7 @@ from app.models import Order, Base
 client = TestClient(app)
 
 # для начала работы нужно создать такую бд в docker compose exec db
-test_engine = create_engine(f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system-test")
+test_engine = create_engine(f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system-test", echo=True)
 
 # fixture:
 @pytest.fixture(scope="session")
@@ -24,7 +24,8 @@ def init_test_database():
 
     Base.metadata.create_all(test_engine)
     mpatch = MonkeyPatch()
-    yield mpatch.setattr("app.main.sync_engine", test_engine)
+    mpatch.setattr("app.main.sync_engine", test_engine)
+    yield
     mpatch.undo()
 
 @pytest.fixture
