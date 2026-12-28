@@ -1,36 +1,15 @@
-import os
 import uuid
-from typing import Annotated, Generator
-from fastapi import FastAPI, HTTPException, status, Response, Depends
+from typing import Annotated
+from fastapi import FastAPI, HTTPException, status, Response
 from pydantic import BaseModel, Strict, Field
-
-# для sqlalchemy
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
 
 # импорт models
 from app.models import Order
 
+# импорт prepared database session
+from app.db import SessionDep
+
 app = FastAPI()
-
-# TODO: нужно будет использовать .env для составления этой ссылки по хорошему
-# postgresql+psycopg://user:password@host:port/dbname[?key=value&key=value...]
-# sync_engine = create_engine(
-#     f"postgresql+psycopg://{environ["POSTGRES_USER"]}:{environ["POSTGRES_PASSWORD"]}@localhost/{environ["POSTGRES_DB"]}"    
-# )
-
-# postgresql+psycopg://user:password@host:port/dbname[?key=value&key=value...]
-sync_engine = create_engine(
-    f"postgresql+psycopg://postgres:postgres@localhost/order-managment-system",
-    echo=True
-)
-
-def get_db() -> Generator[Session]:
-    with Session(sync_engine) as session:
-        yield session
-
-
-SessionDep = Annotated[Session, Depends(get_db)]
 
 # validation class
 class OrderItem(BaseModel):

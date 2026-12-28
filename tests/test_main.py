@@ -24,7 +24,7 @@ def init_test_database():
 
     Base.metadata.create_all(test_engine)
     mpatch = MonkeyPatch()
-    mpatch.setattr("app.main.sync_engine", test_engine)
+    mpatch.setattr("app.db.sync_engine", test_engine)
     yield
     mpatch.undo()
 
