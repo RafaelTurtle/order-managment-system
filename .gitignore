@@ -6,6 +6,10 @@
 .env.*
 !.env.example
 
+.envrc
+.envrc.*
+!.envrc.example
+
 # Python
 __pycache__/
 *.py[cod]

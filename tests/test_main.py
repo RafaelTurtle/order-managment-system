@@ -320,7 +320,12 @@ def test_create_order_generate_uniq_uuids(payload, init_test_database, safe_crea
             id="price_cents_above_maximum"
         )
     ])
-def test_create_order_rejects_invalid_fields(init_test_database, payload, expected_loc, expected_error_type):
+def test_create_order_rejects_invalid_fields(
+    payload,
+    expected_loc,
+    expected_error_type,
+    init_test_database,
+) -> None:
     response = client.post("/orders", json=payload, follow_redirects=False)
 
     assert response.status_code == 422

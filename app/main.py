@@ -1,3 +1,4 @@
+import os
 import uuid
 from typing import Annotated, Generator
 from fastapi import FastAPI, HTTPException, status, Response, Depends
