@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 # импорт models
-from app.models import Order, Base
+from app.models import Order
 
 
 client = TestClient(app)
@@ -19,14 +19,10 @@ test_engine = create_engine(f"postgresql+psycopg://postgres:postgres@localhost/o
 # fixture:
 @pytest.fixture(scope="session")
 def init_test_database():
-    from _pytest.monkeypatch import MonkeyPatch
-    # from pytest import MonkeyPatch | в чем разница между верхним импортом?
-
-    Base.metadata.create_all(test_engine)
-    mpatch = MonkeyPatch()
-    mpatch.setattr("app.db.sync_engine", test_engine)
+    m_patch = pytest.MonkeyPatch()
+    m_patch.setattr("app.db.sync_engine", test_engine)
     yield
-    mpatch.undo()
+    m_patch.undo()
 
 @pytest.fixture
 def safe_create_order():

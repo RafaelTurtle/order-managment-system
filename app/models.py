@@ -21,22 +21,5 @@ class Order(Base):
     total_cents: Mapped[int] = mapped_column(BigInteger)
     items: Mapped[list[dict[str, int]]] = mapped_column(postgresql.JSONB)
 
-    # def build_json(self) -> dict:
-    #     return {
-    #         "id": str(self.id),
-    #         "status": self.status,
-    #         "items": self.items,
-    #         "total_cents": self.total_cents
-    #     }
-
     def __repr__(self) -> str:
         return f"Order(id={self.id!r}, status={self.status!r}, total_cents={self.total_cents!r}, items={self.items!r})"
-
-# with Session(sync_engine) as session:
-#     order1 = Order(
-#         total_cents=933,
-#         items=[
-#             {"quantity": 2, "price_cents": 350},
-#             {"quantity": 3, "price_cents": 10**9}
-#         ],
-#     )
